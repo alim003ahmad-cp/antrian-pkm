@@ -7,7 +7,7 @@
 //      memakai "transaksi" Firebase sehingga tidak ada nomor ganda.
 //   3. Menampilkan semua antrian hari ini, dikelompokkan per poli.
 //   4. Mencetak kertas antrian untuk setiap pasien.
-//   5. Pendaftaran hanya bisa pukul 06.00 sampai 18.00 WITA.
+//   5. Pendaftaran hanya bisa pada jam yang diatur di common.js.
 //
 // Struktur data di database:
 //   counter/<tanggal>/<kodePoli>        = nomor terakhir yang dibagikan
@@ -67,8 +67,8 @@ function poliItems(kode) {
 function renderForm() {
   const el = byId("areaForm");
   formBuka = pendaftaranBuka();
-  const buka = String(JAM_BUKA).padStart(2, "0") + ".00";
-  const tutup = String(JAM_TUTUP).padStart(2, "0") + ".00";
+  const buka = LABEL_BUKA;
+  const tutup = LABEL_TUTUP;
 
   if (!formBuka) {
     el.innerHTML =
