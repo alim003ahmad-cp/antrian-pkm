@@ -60,16 +60,25 @@ function jamWITA(ts) {
 }
 
 // ---------- Jam pendaftaran ----------
-// Antrian hanya bisa didaftarkan dari pukul 06.00 sampai sebelum 18.00 WITA.
-// Ubah dua angka ini kalau jamnya ingin diganti.
-// (Kalau diganti, ubah juga angka di firebase-rules.json.)
-const JAM_BUKA = 6;    // buka pukul 06.00
-const JAM_TUTUP = 18;  // tutup pukul 18.00
+// Pendaftaran dibuka pukul 06.00 dan ditutup pukul 05.55 WITA (hari berikutnya),
+// jadi hanya tutup 5 menit (05.55-06.00). Ubah angka di bawah kalau ingin ganti.
+// (Kalau diganti, ubah juga firebase-rules.json, bagian antrian dan counter.)
+const JAM_BUKA = 6;     const MENIT_BUKA = 0;
+const JAM_TUTUP = 5;    const MENIT_TUTUP = 55;
+
+// Teks jam untuk ditampilkan, contoh "06.00"
+const dua = (n) => String(n).padStart(2, "0");
+const LABEL_BUKA = dua(JAM_BUKA) + "." + dua(MENIT_BUKA);
+const LABEL_TUTUP = dua(JAM_TUTUP) + "." + dua(MENIT_TUTUP);
 
 function pendaftaranBuka() {
-  // Jam sekarang di WITA (UTC+8), memakai jam server Firebase
-  const jam = new Date(serverSekarang() + 8 * 3600 * 1000).getUTCHours();
-  return jam >= JAM_BUKA && jam < JAM_TUTUP;
+  // Menit ke-berapa dalam sehari di WITA (UTC+8), memakai jam server Firebase
+  const d = new Date(serverSekarang() + 8 * 3600 * 1000);
+  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const buka = JAM_BUKA * 60 + MENIT_BUKA;
+  const tutup = JAM_TUTUP * 60 + MENIT_TUTUP;
+  // Kalau jam tutup lebih kecil dari jam buka, jamnya melewati tengah malam
+  return buka < tutup ? (m >= buka && m < tutup) : (m >= buka || m < tutup);
 }
 
 // ---------- Fungsi bantu ----------
