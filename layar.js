@@ -6,8 +6,11 @@
 //      (nomor, poli tujuan, dan jam dipanggil). Tidak ada nama,
 //      keluhan, maupun jumlah antrian lain, demi privasi pasien.
 //   2. Membunyikan suara saat ada panggilan baru (bisa di-mute).
+//      Kalimatnya hanya: "Antrian <kode> <nomor>, <nama poli>.
+//      Silakan menuju poli."
 //   3. Menampilkan "Semua antrian telah selesai" kalau semua pasien
 //      yang terdaftar hari ini sudah selesai dilayani.
+//      (Pasien yang dilewati tidak ditampilkan di layar ini.)
 //
 // Data yang dibaca (tanpa nama pasien, jadi aman untuk umum):
 //   counter/<tanggal>/<kodePoli>  = jumlah pasien terdaftar
@@ -24,7 +27,6 @@ let panggilData = {};            // panggilan tiap poli
 let counts = {};                 // jumlah pendaftar tiap poli (hanya untuk mendeteksi "semua selesai")
 const muat = { panggil: false, counter: false };   // sudah menerima data pertama?
 const terakhir = {};             // waktu panggilan terakhir yang sudah diproses, per poli
-let selesaiSebelumnya = null;    // status "semua selesai" pada pengecekan sebelumnya
 let sorot = null;                // poli yang baru dipanggil (kotaknya berkedip)
 let suaraSiap = false;           // suara sudah pernah diaktifkan lewat klik
 let suaraAktif = false;          // true = suara menyala, false = mute
@@ -45,14 +47,12 @@ muatOffset().then(() => {
     } else {
       cekPanggilan();
     }
-    cekSelesai();
     render();
   });
 
   db.ref("counter/" + today).on("value", (s) => {
     counts = s.val() || {};
     muat.counter = true;
-    cekSelesai();
     render();
   });
 
@@ -82,22 +82,12 @@ function cekPanggilan() {
     const c = panggilData[p.kode];
     if (!c) return;
     if (c.aktif && c.waktu > (terakhir[p.kode] || 0)) {
-      umumkan("Nomor antrian " + p.kode + " " + c.nomor + ", silakan menuju " + p.nama);
+      umumkan("Antrian " + p.kode + " " + c.nomor + ", " + p.nama + ". Silakan menuju poli.");
       sorot = p.kode;
       setTimeout(() => { if (sorot === p.kode) { sorot = null; render(); } }, 12000);
     }
     terakhir[p.kode] = c.waktu;
   });
-}
-
-// Mengumumkan sekali saat semua antrian berubah dari "belum" menjadi "selesai"
-function cekSelesai() {
-  if (!muat.panggil || !muat.counter) return;
-  const sekarang = semuaSelesai();
-  if (selesaiSebelumnya !== null && sekarang && !selesaiSebelumnya) {
-    umumkan("Seluruh antrian hari ini telah selesai. Terima kasih.");
-  }
-  selesaiSebelumnya = sekarang;
 }
 
 // ---------- Suara ----------
@@ -153,7 +143,6 @@ app.addEventListener("click", (e) => {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (Ctx) audioCtx = new Ctx();
     chime();
-    setTimeout(() => ucapkan("Suara pemanggilan antrian diaktifkan"), 800);
   } else {
     suaraAktif = !suaraAktif;
     if (!suaraAktif && window.speechSynthesis) speechSynthesis.cancel();
