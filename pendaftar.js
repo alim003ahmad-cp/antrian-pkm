@@ -178,6 +178,7 @@ function renderDaftar() {
 const LABEL_STATUS = {
   menunggu: '<span class="badge wait">Menunggu</span>',
   dipanggil: '<span class="badge ok">Dipanggil</span>',
+  dilewati: '<span class="badge skip">Dilewati</span>',
   selesai: '<span class="badge done">Selesai</span>'
 };
 
@@ -222,7 +223,8 @@ function cetakTiket(kode, id) {
     '<div class="k-baris"><span>Jam daftar</span><b>' + (item.dibuat ? jamWITA(item.dibuat) : "-") + "</b></div>" +
     '<div class="k-baris"><span>Antrian di depan</span><b>' + didepan + "</b></div>" +
     '<div class="k-garis"></div>' +
-    '<div class="k-catatan">Mohon menunggu sampai nomor Anda dipanggil dan tampil di layar antrian. Terima kasih.</div>' +
+    '<div class="k-catatan">Mohon menunggu sampai nomor Anda dipanggil dan tampil di layar antrian.</div>' +
+    '<div class="k-lapor">Jika nomor Anda terlewat, segera lapor ke petugas.</div>' +
     "</div>";
   window.print();
 }
