@@ -9,15 +9,23 @@
 //      ditandai selesai.
 //   4. "Panggil ulang": mengulang panggilan nomor yang sedang dipanggil.
 //   5. "Selesai": menandai pasien yang sedang dipanggil sudah selesai.
-//   6. Kalau semua pasien sebuah poli sudah selesai, kartu poli itu
+//   6. "Lewati": pasien yang sedang dipanggil tapi tidak muncul dipindah
+//      ke "Daftar lewati" poli itu. Dari daftar tersebut, pasien bisa
+//      dipanggil lagi kapan saja lewat tombol "Panggil".
+//   7. Kalau semua pasien sebuah poli sudah selesai, kartu poli itu
 //      menampilkan "Semua antrian selesai" (tanpa daftar menunggu).
+//
+// Status pasien di antrian/<tanggal>/<poli>/<id>/status:
+//   menunggu -> dipanggil -> selesai
+//   dipanggil -> dilewati -> dipanggil (kalau dipanggil lagi)
 //
 // Setiap panggilan ditulis ke panggil/<tanggal>/<kodePoli>:
 //   nomor   = nomor yang dipanggil
 //   waktu   = waktu panggilan (berubah tiap panggil, dipakai layar untuk suara)
 //   selesai = jumlah pasien poli itu yang sudah selesai
 //   aktif   = true selama ada pasien yang sedang dipanggil
-// Halaman layar membaca data ini, tanpa melihat nama pasien.
+// Halaman layar membaca data ini, tanpa melihat nama pasien. Layar tidak
+// tahu siapa yang dilewati: saat dilewati, "aktif" hanya menjadi false.
 // ============================================================
 
 const app = byId("app");
@@ -56,6 +64,7 @@ function poliItems(kode) {
 }
 
 // Sebuah poli dianggap selesai kalau ada pasien dan semuanya berstatus "selesai"
+// (pasien yang dilewati belum dihitung selesai)
 function poliSelesai(kode) {
   const items = poliItems(kode);
   return items.length > 0 && items.every((i) => i.status === "selesai");
@@ -83,6 +92,7 @@ function render() {
 function cardHTML(p) {
   const items = poliItems(p.kode);
   const waiting = items.filter((i) => i.status === "menunggu");
+  const skipped = items.filter((i) => i.status === "dilewati");
   const current = items.find((i) => i.status === "dipanggil");
   const done = items.filter((i) => i.status === "selesai").length;
   const habis = poliSelesai(p.kode);   // semua pasien poli ini sudah selesai
@@ -115,19 +125,36 @@ function cardHTML(p) {
     queueBlock = '<div class="queue"><div class="qtitle">Daftar menunggu</div>' + queueHtml + "</div>";
   }
 
+  // Daftar lewati: pasien yang dilewati, bisa dipanggil lagi
+  let skipBlock = "";
+  if (skipped.length) {
+    skipBlock =
+      '<div class="queue skipbox"><div class="qtitle">Daftar lewati</div>' +
+      skipped.map((i) =>
+        '<div class="qrow"><span class="qno">' + formatNomor(p.kode, i.nomor) + "</span>" +
+        '<div class="qinfo"><b>' + escapeHtml(i.nama) + "</b>" +
+        '<div class="muted">' + escapeHtml(i.keluhan) + "</div></div>" +
+        '<div class="qside"><button class="btn small" data-act="callskip" data-kode="' + p.kode +
+        '" data-id="' + i.id + '">📣 Panggil</button></div></div>'
+      ).join("") + "</div>";
+  }
+
   return '<section class="poli">' +
     '<div class="poli-head"><h3>' + escapeHtml(p.nama) + '</h3><span class="kode">' + p.kode + "</span></div>" +
     nowHtml +
     '<div class="stats">' +
     "<span>Sisa antrian <b>" + waiting.length + "</b></span>" +
+    "<span>Dilewati <b>" + skipped.length + "</b></span>" +
     "<span>Selesai <b>" + done + "</b></span>" +
     "<span>Total <b>" + items.length + "</b></span></div>" +
     '<div class="acts">' +
     '<button class="btn green" data-act="next" data-kode="' + p.kode + '"' + (waiting.length ? "" : " disabled") + ">📣 Panggil berikutnya</button>" +
     '<button class="btn ghost small" data-act="again" data-kode="' + p.kode + '"' + (current ? "" : " disabled") + ">🔁 Panggil ulang</button>" +
+    '<button class="btn ghost small" data-act="skip" data-kode="' + p.kode + '"' + (current ? "" : " disabled") + ">⏭ Lewati</button>" +
     '<button class="btn ghost small" data-act="done" data-kode="' + p.kode + '"' + (current ? "" : " disabled") + ">✔ Selesai</button>" +
     "</div>" +
     queueBlock +
+    skipBlock +
     "</section>";
 }
 
@@ -138,13 +165,14 @@ app.addEventListener("click", (e) => {
   if (b.id === "logoutBtn") {
     sesi.keluar();
   } else if (b.dataset.act) {
-    aksi(b.dataset.act, b.dataset.kode);
+    aksi(b.dataset.act, b.dataset.kode, b.dataset.id);
   }
 });
 
-function aksi(act, kode) {
+function aksi(act, kode, id) {
   const items = poliItems(kode);
   const waiting = items.filter((i) => i.status === "menunggu");
+  const skipped = items.filter((i) => i.status === "dilewati");
   const current = items.find((i) => i.status === "dipanggil");
   const sudahSelesai = items.filter((i) => i.status === "selesai").length;
   const base = "antrian/" + today + "/" + kode + "/";
@@ -171,6 +199,24 @@ function aksi(act, kode) {
     up[base + current.id + "/status"] = "selesai";
     up[panggilPath + "/selesai"] = sudahSelesai + 1;
     up[panggilPath + "/aktif"] = false;
+  } else if (act === "skip") {
+    // Pasien yang sedang dipanggil dipindah ke daftar lewati.
+    // "selesai" tidak bertambah, karena pasien ini belum dilayani.
+    if (!current) return;
+    up[base + current.id + "/status"] = "dilewati";
+    up[panggilPath + "/aktif"] = false;
+  } else if (act === "callskip") {
+    // Panggil lagi pasien dari daftar lewati
+    const target = skipped.find((i) => i.id === id);
+    if (!target) return;
+    if (current) up[base + current.id + "/status"] = "selesai";
+    up[base + target.id + "/status"] = "dipanggil";
+    up[panggilPath] = {
+      nomor: target.nomor,
+      waktu: TS,
+      selesai: sudahSelesai + (current ? 1 : 0),
+      aktif: true
+    };
   }
 
   db.ref().update(up).catch((err) => alert(pesanDb(err)));
