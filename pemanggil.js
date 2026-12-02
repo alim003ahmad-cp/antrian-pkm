@@ -9,6 +9,8 @@
 //      ditandai selesai.
 //   4. "Panggil ulang": mengulang panggilan nomor yang sedang dipanggil.
 //   5. "Selesai": menandai pasien yang sedang dipanggil sudah selesai.
+//   6. Kalau semua pasien sebuah poli sudah selesai, kartu poli itu
+//      menampilkan "Semua antrian selesai" (tanpa daftar menunggu).
 //
 // Setiap panggilan ditulis ke panggil/<tanggal>/<kodePoli>:
 //   nomor   = nomor yang dipanggil
@@ -53,10 +55,17 @@ function poliItems(kode) {
     .sort((a, b) => a.nomor - b.nomor);
 }
 
+// Sebuah poli dianggap selesai kalau ada pasien dan semuanya berstatus "selesai"
+function poliSelesai(kode) {
+  const items = poliItems(kode);
+  return items.length > 0 && items.every((i) => i.status === "selesai");
+}
+
 // ---------- Tampilan ----------
 function render() {
   if (!today) return;
   const total = POLI.reduce((n, p) => n + poliItems(p.kode).length, 0);
+  const semuaSelesai = total > 0 && POLI.every((p) => poliItems(p.kode).length === 0 || poliSelesai(p.kode));
 
   let html =
     '<div class="ophead"><div><h1>📣 Admin Pemanggil Antrian</h1>' +
@@ -66,6 +75,7 @@ function render() {
     '<button id="logoutBtn" class="btn ghost small">Keluar</button></div></div>';
 
   if (errorBanner) html += '<div class="callbanner err">' + escapeHtml(errorBanner) + "</div>";
+  if (semuaSelesai) html += '<div class="donebanner">✅ Semua antrian hari ini telah selesai.</div>';
   html += '<div class="grid">' + POLI.map(cardHTML).join("") + "</div>";
   app.innerHTML = html;
 }
@@ -75,21 +85,35 @@ function cardHTML(p) {
   const waiting = items.filter((i) => i.status === "menunggu");
   const current = items.find((i) => i.status === "dipanggil");
   const done = items.filter((i) => i.status === "selesai").length;
+  const habis = poliSelesai(p.kode);   // semua pasien poli ini sudah selesai
 
-  const nowHtml = current
-    ? '<div class="now"><div class="muted">Sedang dipanggil</div>' +
+  let nowHtml;
+  if (current) {
+    nowHtml =
+      '<div class="now"><div class="muted">Sedang dipanggil</div>' +
       '<div class="nownum">' + formatNomor(p.kode, current.nomor) + "</div>" +
       "<div><b>" + escapeHtml(current.nama) + "</b></div>" +
-      '<div class="muted">' + escapeHtml(current.keluhan) + "</div></div>"
-    : '<div class="now empty">Belum ada yang dipanggil</div>';
+      '<div class="muted">' + escapeHtml(current.keluhan) + "</div></div>";
+  } else if (habis) {
+    nowHtml = '<div class="now finished">✅ Semua antrian poli ini telah selesai</div>';
+  } else if (items.length === 0) {
+    nowHtml = '<div class="now empty">Belum ada antrian hari ini</div>';
+  } else {
+    nowHtml = '<div class="now empty">Tidak ada yang sedang dipanggil</div>';
+  }
 
-  const queueHtml = waiting.length
-    ? waiting.map((i) =>
-        '<div class="qrow"><span class="qno">' + formatNomor(p.kode, i.nomor) + "</span>" +
-        '<div class="qinfo"><b>' + escapeHtml(i.nama) + "</b>" +
-        '<div class="muted">' + escapeHtml(i.keluhan) + "</div></div></div>"
-      ).join("")
-    : '<div class="muted qempty">Tidak ada antrian yang menunggu</div>';
+  // Daftar menunggu hanya ditampilkan kalau poli ini masih punya antrian berjalan
+  let queueBlock = "";
+  if (items.length > 0 && !habis) {
+    const queueHtml = waiting.length
+      ? waiting.map((i) =>
+          '<div class="qrow"><span class="qno">' + formatNomor(p.kode, i.nomor) + "</span>" +
+          '<div class="qinfo"><b>' + escapeHtml(i.nama) + "</b>" +
+          '<div class="muted">' + escapeHtml(i.keluhan) + "</div></div></div>"
+        ).join("")
+      : '<div class="muted qempty">Tidak ada antrian yang menunggu</div>';
+    queueBlock = '<div class="queue"><div class="qtitle">Daftar menunggu</div>' + queueHtml + "</div>";
+  }
 
   return '<section class="poli">' +
     '<div class="poli-head"><h3>' + escapeHtml(p.nama) + '</h3><span class="kode">' + p.kode + "</span></div>" +
@@ -103,7 +127,7 @@ function cardHTML(p) {
     '<button class="btn ghost small" data-act="again" data-kode="' + p.kode + '"' + (current ? "" : " disabled") + ">🔁 Panggil ulang</button>" +
     '<button class="btn ghost small" data-act="done" data-kode="' + p.kode + '"' + (current ? "" : " disabled") + ">✔ Selesai</button>" +
     "</div>" +
-    '<div class="queue"><div class="qtitle">Daftar menunggu</div>' + queueHtml + "</div>" +
+    queueBlock +
     "</section>";
 }
 
