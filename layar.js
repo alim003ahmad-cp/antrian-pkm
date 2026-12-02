@@ -2,7 +2,9 @@
 // layar.js - logika halaman LAYAR ANTRIAN (terbuka untuk umum)
 //
 // Fungsi halaman ini:
-//   1. Menampilkan nomor yang sedang dipanggil di setiap poli.
+//   1. Menampilkan HANYA nomor antrian yang sedang dipanggil
+//      (nomor, poli tujuan, dan jam dipanggil). Tidak ada nama,
+//      keluhan, maupun jumlah antrian lain, demi privasi pasien.
 //   2. Membunyikan suara saat ada panggilan baru (bisa di-mute).
 //   3. Menampilkan "Semua antrian telah selesai" kalau semua pasien
 //      yang terdaftar hari ini sudah selesai dilayani.
@@ -19,7 +21,7 @@ const app = byId("app");
 
 let today = null;
 let panggilData = {};            // panggilan tiap poli
-let counts = {};                 // jumlah pendaftar tiap poli
+let counts = {};                 // jumlah pendaftar tiap poli (hanya untuk mendeteksi "semua selesai")
 const muat = { panggil: false, counter: false };   // sudah menerima data pertama?
 const terakhir = {};             // waktu panggilan terakhir yang sudah diproses, per poli
 let selesaiSebelumnya = null;    // status "semua selesai" pada pengecekan sebelumnya
@@ -135,10 +137,10 @@ function umumkan(teks) {
 }
 
 function tombolSuara() {
-  if (!suaraSiap) return '<button id="suaraBtn" class="btn small">🔇 Klik untuk mengaktifkan suara</button>';
+  if (!suaraSiap) return '<button id="suaraBtn" class="btn small">🔊 Klik untuk mengaktifkan suara</button>';
   return suaraAktif
-    ? '<button id="suaraBtn" class="btn ghost small">🔊 Matikan suara (mute)</button>'
-    : '<button id="suaraBtn" class="btn small">🔇 Nyalakan suara</button>';
+    ? '<button id="suaraBtn" class="btn ghost small">🔇 Matikan suara (mute)</button>'
+    : '<button id="suaraBtn" class="btn small">🔊 Nyalakan suara</button>';
 }
 
 app.addEventListener("click", (e) => {
@@ -165,6 +167,11 @@ function render() {
   if (!today || !muat.panggil || !muat.counter) return;
   const selesaiSemua = semuaSelesai();
 
+  // Hanya poli yang sedang memanggil pasien; yang terbaru dipanggil ada di depan
+  const aktifList = POLI
+    .filter((p) => { const c = panggilData[p.kode]; return c && c.aktif; })
+    .sort((a, b) => panggilData[b.kode].waktu - panggilData[a.kode].waktu);
+
   let html =
     '<div class="ophead"><div><h1>📢 Layar Antrian ' + escapeHtml(NAMA_PUSKESMAS) + "</h1>" +
     '<div class="muted">' + tanggalPanjang(today) + "</div></div>" +
@@ -174,32 +181,26 @@ function render() {
     html += '<p class="muted">Klik tombol di atas satu kali agar suara pemanggilan bisa terdengar.</p>';
   }
 
-  if (selesaiSemua) {
+  if (aktifList.length) {
+    html += '<div class="boardgrid tv">' + aktifList.map(kartuHTML).join("") + "</div>";
+  } else if (selesaiSemua) {
     html += '<div class="donebanner">✅ Semua antrian hari ini telah selesai. Terima kasih.</div>';
   } else if (totalDaftar() === 0) {
     html += '<div class="infobox">Belum ada antrian hari ini.</div>';
+  } else {
+    html += '<div class="infobox">Belum ada nomor yang sedang dipanggil.</div>';
   }
 
-  html += '<div class="boardgrid tv">' + POLI.map(boardHTML).join("") + "</div>";
   app.innerHTML = html;
 }
 
-function boardHTML(p) {
+// Kartu nomor yang sedang dipanggil: poli, nomor, dan jam dipanggil saja
+function kartuHTML(p) {
   const c = panggilData[p.kode];
-  const total = counts[p.kode] || 0;
-  const selesai = jumlahSelesai(p.kode);
-  const aktif = !!(c && c.aktif);
-  const sisa = Math.max(0, total - selesai - (aktif ? 1 : 0));
-
-  let keterangan = "Belum ada yang dipanggil";
-  if (aktif) keterangan = "Sedang dipanggil";
-  else if (total > 0 && selesai >= total) keterangan = "Semua selesai";
-  else if (c) keterangan = "Menunggu panggilan berikutnya";
-
   return '<div class="boarditem' + (sorot === p.kode ? " flash" : "") + '">' +
     '<div class="bname">' + escapeHtml(p.nama) + "</div>" +
-    '<div class="bcall">' + (aktif ? formatNomor(p.kode, c.nomor) : "—") + "</div>" +
-    '<div class="muted">' + keterangan + "</div>" +
-    '<div class="bfoot">Menunggu <b>' + sisa + "</b> · Selesai <b>" + selesai + "</b> · Total <b>" + total + "</b></div>" +
+    '<div class="bcall">' + formatNomor(p.kode, c.nomor) + "</div>" +
+    '<div class="bsub">Silakan menuju ' + escapeHtml(p.nama) + "</div>" +
+    '<div class="muted">Dipanggil pukul ' + jamWITA(c.waktu) + "</div>" +
     "</div>";
 }
