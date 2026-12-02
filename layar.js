@@ -135,10 +135,10 @@ function umumkan(teks) {
 }
 
 function tombolSuara() {
-  if (!suaraSiap) return '<button id="suaraBtn" class="btn small">🔊 Klik untuk mengaktifkan suara</button>';
+  if (!suaraSiap) return '<button id="suaraBtn" class="btn small">🔇 Klik untuk mengaktifkan suara</button>';
   return suaraAktif
-    ? '<button id="suaraBtn" class="btn ghost small">🔇 Matikan suara (mute)</button>'
-    : '<button id="suaraBtn" class="btn small">🔊 Nyalakan suara</button>';
+    ? '<button id="suaraBtn" class="btn ghost small">🔊 Matikan suara (mute)</button>'
+    : '<button id="suaraBtn" class="btn small">🔇 Nyalakan suara</button>';
 }
 
 app.addEventListener("click", (e) => {
